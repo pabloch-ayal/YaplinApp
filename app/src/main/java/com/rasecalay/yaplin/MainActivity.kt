@@ -459,9 +459,9 @@ class MainActivity : AppCompatActivity() {
             bottomMargin = dp(10)
         })
 
-        // Botón Ajustes de Batería / Permisos
+        // Botón Directo: Acceso a Notificaciones y Batería
         btnPermissions = Button(this).apply {
-            text = "⚙ AJUSTES DE BATERÍA / PERMISOS"
+            text = "🔔 ACCESO A NOTIFICACIONES Y BATERÍA"
             textSize = 12f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#3C4043"))
@@ -476,7 +476,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         val tvFooter = TextView(this).apply {
-            text = "Creado por: rasec-alay • v1.4"
+            text = "Creado por: rasec-alay • v1.5"
             textSize = 11f
             setTextColor(Color.parseColor("#80868B"))
             gravity = Gravity.CENTER
@@ -544,21 +544,24 @@ class MainActivity : AppCompatActivity() {
         val statusLic = if (LicenseManager.isPermanentlyActivated(this)) "Licencia Permanente" else "Prueba ($remainingDays días restantes)"
 
         val report = """
-            • Escucha de notificaciones: ${if (isListenerEnabled) "CONECTADO" else "DESCONECTADO"}
-            • Estado de licencia: $statusLic
-            
-            Última notificación capturada:
-            $lastEvent
+• Escucha de notificaciones: ${if (isListenerEnabled) "CONECTADO" else "DESCONECTADO"}
+• Estado de licencia: $statusLic
+
+Última notificación capturada:
+$lastEvent
         """.trimIndent()
 
         AlertDialog.Builder(this)
             .setTitle("Diagnóstico Inteligente Yaplin")
             .setMessage(report)
-            .setPositiveButton("Reconectar servicio") { _, _ ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    NotificationListenerService.requestRebind(ComponentName(this, YaplinListener::class.java))
+            .setPositiveButton("Abrir Acceso a Notificaciones") { _, _ ->
+                try {
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                } catch (_: Exception) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        NotificationListenerService.requestRebind(ComponentName(this, YaplinListener::class.java))
+                    }
                 }
-                Toast.makeText(this, "Reconexión solicitada", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cerrar", null)
             .show()
@@ -626,19 +629,35 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openPermissionSettings() {
-        val enabledPackages = NotificationManagerCompat.getEnabledListenerPackages(this)
-        if (!enabledPackages.contains(packageName)) {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        } else {
-            try {
-                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                    data = Uri.parse("package:$packageName")
+        val opciones = arrayOf(
+            "🔔 Acceso a Notificaciones (Activar / Reiniciar)",
+            "🔋 Batería y Segundo Plano (Sin restricciones)"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Configuración Rápida de Yaplin")
+            .setItems(opciones) { _, which ->
+                when (which) {
+                    0 -> {
+                        try {
+                            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        } catch (_: Exception) {
+                            startActivity(Intent(Settings.ACTION_SETTINGS))
+                        }
+                    }
+                    1 -> {
+                        try {
+                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", packageName, null)
+                            }
+                            startActivity(intent)
+                        } catch (_: Exception) {
+                            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        }
+                    }
                 }
-                startActivity(intent)
-            } catch (_: Exception) {
-                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             }
-        }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     private fun refreshDailySummary() {

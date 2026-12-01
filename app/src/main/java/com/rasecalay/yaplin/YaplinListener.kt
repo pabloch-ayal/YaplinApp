@@ -47,6 +47,11 @@ class YaplinListener : NotificationListenerService() {
         startPersistentForeground()
     }
 
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        startPersistentForeground()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startPersistentForeground()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -111,8 +116,16 @@ class YaplinListener : NotificationListenerService() {
 
         saveDebugLog(pkg, fullText)
 
-        val ignoreKeywords = listOf("enviaste", "pagaste", "código", "verificación", "promoción", "descuento", "gana")
+        // Evitar bloquear mensajes válidos que incluyan "cód. de seguridad" o "código de seguridad"
+        val ignoreKeywords = listOf(
+            "enviaste", "yapeaste", "pagaste", "realizaste",
+            "verificación", "otp", "clave digital",
+            "promoción", "descuento", "gana", "recarga"
+        )
         if (ignoreKeywords.any { lowerText.contains(it) }) return
+
+        // Si es un resumen de grupo sin monto individual claro, dejar que la notificación hija lo procese
+        val isGroupSummary = (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
 
         val pattern = Pattern.compile("(?i)(?:S\\/?\\.?|soles)\\s*(\\d+(?:[.,]\\d{1,2})?)")
         val matcher = pattern.matcher(fullText)
@@ -124,30 +137,37 @@ class YaplinListener : NotificationListenerService() {
             if (amountValue > 0.0) {
                 val currentKey = "$pkg-$amountValue"
                 val now = System.currentTimeMillis()
-                if (currentKey == lastAnnouncementKey && (now - lastAnnouncementTime) < 3000) {
+                // Evita duplicados entre la notificación individual y su resumen de grupo en menos de 4 segundos
+                if (currentKey == lastAnnouncementKey && (now - lastAnnouncementTime) < 4000) {
                     return
                 }
+                if (isGroupSummary && (now - lastAnnouncementTime) < 4000) {
+                    return
+                }
+
                 lastAnnouncementKey = currentKey
                 lastAnnouncementTime = now
 
-                val title = sbn.notification.extras?.getString("android.title") ?: ""
+                val title = sbn.notification.extras?.getCharSequence("android.title")?.toString() ?: ""
                 val senderName = if (title.isNotBlank() &&
                     !title.contains("Yape", ignoreCase = true) &&
-                    !title.contains("Plin", ignoreCase = true)
+                    !title.contains("Plin", ignoreCase = true) &&
+                    !title.contains("Confirmación", ignoreCase = true)
                 ) {
                     title.trim()
                 } else {
-                    "Cliente"
+                    extractSenderFromBody(fullText)
                 }
 
                 val timeFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
                 val currentTime = timeFormat.format(Date())
-                val serviceName = if (isYape) "Yape" else "Plin"
+                val isPlinPayment = !isYape || lowerText.contains("plin")
+                val serviceName = if (isPlinPayment) "Plin" else "Yape"
 
                 PaymentHistoryManager.addPayment(this, senderName, amountValue, serviceName, currentTime)
 
                 vibrateAlert()
-                playChainPlaylist(AudioAmountBuilder.buildAudioPlaylist(this, amountValue, isYape))
+                playChainPlaylist(AudioAmountBuilder.buildAudioPlaylist(this, amountValue, !isPlinPayment))
 
                 val broadcastIntent = Intent("com.rasecalay.yaplin.NUEVO_PAGO").apply {
                     setPackage(packageName)
@@ -161,13 +181,22 @@ class YaplinListener : NotificationListenerService() {
         }
     }
 
+    private fun extractSenderFromBody(text: String): String {
+        val m = Pattern.compile("(?i)(?:\\|\\s*)?([A-Za-zÁÉÍÓÚÑáéíóúñ*\\s-]{3,35}?)\\s+te\\s+envi[óo]").matcher(text)
+        return if (m.find()) {
+            m.group(1)?.trim() ?: "Cliente"
+        } else {
+            "Cliente"
+        }
+    }
+
     private fun extractAllNotificationText(notification: Notification): String {
         val extras = notification.extras ?: return ""
         val parts = mutableListOf<String>()
 
         extras.getCharSequence("android.title")?.toString()?.let { parts.add(it) }
-        extras.getCharSequence("android.text")?.toString()?.let { parts.add(it) }
         extras.getCharSequence("android.bigText")?.toString()?.let { parts.add(it) }
+        extras.getCharSequence("android.text")?.toString()?.let { parts.add(it) }
         extras.getCharSequence("android.subText")?.toString()?.let { parts.add(it) }
         extras.getCharSequence("android.infoText")?.toString()?.let { parts.add(it) }
 
