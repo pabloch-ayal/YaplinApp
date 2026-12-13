@@ -48,6 +48,7 @@ class YaplinListener : NotificationListenerService() {
     }
 
     override fun onListenerConnected() {
+        WatchdogReceiver.scheduleWatchdog(this)
         super.onListenerConnected()
         startPersistentForeground()
     }

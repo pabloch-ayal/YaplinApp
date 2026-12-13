@@ -60,6 +60,7 @@ class MainActivity : AppCompatActivity() {
                 tvLastAmount.text = "S/ $amount"
                 tvLastDetail.text = "$service • $sender ($time)"
                 refreshDailySummary()
+        WatchdogReceiver.scheduleWatchdog(this)
             }
         }
     }
@@ -476,7 +477,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         val tvFooter = TextView(this).apply {
-            text = "Creado por: rasec-alay • v1.5"
+            text = "Creado por: rasec-alay • v1.6"
             textSize = 11f
             setTextColor(Color.parseColor("#80868B"))
             gravity = Gravity.CENTER
@@ -575,6 +576,7 @@ $lastEvent
         }
         updateServiceStatusUI()
         refreshDailySummary()
+        WatchdogReceiver.scheduleWatchdog(this)
 
         val filter = IntentFilter("com.rasecalay.yaplin.NUEVO_PAGO")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -660,7 +662,8 @@ $lastEvent
             .show()
     }
 
-    private fun refreshDailySummary() {
+    private fun refreshDailySummary()
+        WatchdogReceiver.scheduleWatchdog(this) {
         val todayRecords = PaymentHistoryManager.getTodayRecords(this)
         val total = PaymentHistoryManager.getTodayTotal(this)
         val count = todayRecords.size
