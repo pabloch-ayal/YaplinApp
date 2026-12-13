@@ -5,18 +5,18 @@ import android.content.Context
 object AudioAmountBuilder {
 
     private const val PREFS_VOICE = "yaplin_voice_prefs"
-    private const val KEY_VOICE_GENDER = "voice_gender" // "f" = Mujer, "m" = Hombre
+    private const val KEY_SPEECH_SPEED = "speech_speed" // "normal" o "fast"
 
-    fun setVoiceGender(context: Context, gender: String) {
-        val clean = if (gender == "m") "m" else "f"
+    fun setSpeechSpeed(context: Context, speed: String) {
+        val clean = if (speed == "fast") "fast" else "normal"
         context.getSharedPreferences(PREFS_VOICE, Context.MODE_PRIVATE)
             .edit()
-            .putString(KEY_VOICE_GENDER, clean)
+            .putString(KEY_SPEECH_SPEED, clean)
             .apply()
     }
 
-    fun getVoiceGender(context: Context): String {
+    fun getSpeechSpeed(context: Context): String {
         return context.getSharedPreferences(PREFS_VOICE, Context.MODE_PRIVATE)
-            .getString(KEY_VOICE_GENDER, "f") ?: "f"
+            .getString(KEY_SPEECH_SPEED, "normal") ?: "normal"
     }
 }
