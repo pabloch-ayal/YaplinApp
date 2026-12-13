@@ -246,7 +246,7 @@ class MainActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(18), dp(16), dp(16))
+            setPadding(dp(16), dp(18), dp(16), dp(18))
         }
 
         val tvTitle = TextView(this).apply {
@@ -325,9 +325,7 @@ class MainActivity : AppCompatActivity() {
         })
         cardSetupWizard.addView(btnStepListener, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        root.addView(cardSetupWizard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(12)
-        })
+        root.addView(cardSetupWizard, wrapCardParams())
 
         // Tarjeta 1: Estado del Servicio
         val cardStatus = LinearLayout(this).apply {
@@ -356,7 +354,7 @@ class MainActivity : AppCompatActivity() {
 
         cardStatus.addView(tvStatusBadge)
         cardStatus.addView(tvStatusDesc)
-        root.addView(cardStatus, balancedCardParams(1f))
+        root.addView(cardStatus, wrapCardParams())
 
         // Tarjeta 2: Último Pago Detectado
         val cardLast = LinearLayout(this).apply {
@@ -390,9 +388,9 @@ class MainActivity : AppCompatActivity() {
         cardLast.addView(lblLast)
         cardLast.addView(tvLastAmount)
         cardLast.addView(tvLastDetail)
-        root.addView(cardLast, balancedCardParams(1.1f))
+        root.addView(cardLast, wrapCardParams())
 
-        // Tarjeta 3: Total Acumulado Hoy + Historial
+        // Tarjeta 3: Total Acumulado Hoy + Historial (con altura flexible para que el botón no se corte)
         val cardTotal = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
@@ -419,7 +417,7 @@ class MainActivity : AppCompatActivity() {
             text = "0 pagos registrados hoy"
             textSize = 13f
             setTextColor(Color.parseColor("#5F6368"))
-            setPadding(0, 0, 0, dp(10))
+            setPadding(0, 0, 0, dp(12))
         }
 
         val btnHistory = Button(this).apply {
@@ -428,7 +426,8 @@ class MainActivity : AppCompatActivity() {
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#5E17EB"))
             background = createRoundedDrawable("#F3E8FF", 10)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            minHeight = dp(44)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             setOnClickListener {
                 showHistoryDialog()
             }
@@ -438,7 +437,7 @@ class MainActivity : AppCompatActivity() {
         cardTotal.addView(tvDailyTotal)
         cardTotal.addView(tvDailyCount)
         cardTotal.addView(btnHistory, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(cardTotal, balancedCardParams(1.3f))
+        root.addView(cardTotal, wrapCardParams())
 
         // Selector de Voz (Mujer / Hombre)
         val voiceRow = LinearLayout(this).apply {
@@ -457,7 +456,7 @@ class MainActivity : AppCompatActivity() {
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(if (isFemale) Color.WHITE else Color.parseColor("#5E17EB"))
                 background = if (isFemale) createRoundedDrawable("#5E17EB", 10) else createCardDrawable("#FFFFFF", "#5E17EB", 10)
-                setPadding(dp(10), dp(11), dp(10), dp(11))
+                setPadding(dp(10), dp(12), dp(10), dp(12))
             }
             btnVoiceMale.apply {
                 text = "👨 VOZ HOMBRE"
@@ -465,7 +464,7 @@ class MainActivity : AppCompatActivity() {
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(if (!isFemale) Color.WHITE else Color.parseColor("#5E17EB"))
                 background = if (!isFemale) createRoundedDrawable("#5E17EB", 10) else createCardDrawable("#FFFFFF", "#5E17EB", 10)
-                setPadding(dp(10), dp(11), dp(10), dp(11))
+                setPadding(dp(10), dp(12), dp(10), dp(12))
             }
         }
 
@@ -516,7 +515,7 @@ class MainActivity : AppCompatActivity() {
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#3C4043"))
             background = createRoundedDrawable("#E4E6EB", 10)
-            setPadding(dp(12), dp(11), dp(12), dp(11))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             setOnClickListener {
                 openPermissionSettings()
             }
@@ -526,7 +525,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         val tvFooter = TextView(this).apply {
-            text = "Creado por: rasec-alay • v2.1 Universal"
+            text = "Creado por: rasec-alay • v2.2 Universal"
             textSize = 11f
             setTextColor(Color.parseColor("#80868B"))
             gravity = Gravity.CENTER
@@ -761,14 +760,13 @@ $lastEvent
     }
 
     private fun playTestSequence() {
-        ttsSpeaker?.announcePayment(12.50, "Yape", "Cliente de Prueba")
+        ttsSpeaker?.announcePayment(10.00, "Yape", "Cliente de Prueba")
     }
 
-    private fun balancedCardParams(weightVal: Float): LinearLayout.LayoutParams {
+    private fun wrapCardParams(): LinearLayout.LayoutParams {
         return LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            0,
-            weightVal
+            ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
             bottomMargin = dp(12)
         }

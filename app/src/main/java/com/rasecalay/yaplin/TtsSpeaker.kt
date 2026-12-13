@@ -95,18 +95,25 @@ class TtsSpeaker(private val context: Context) {
 
         try {
             val spanishVoices = engine.voices?.filter {
-                it.locale.language.equals("es", ignoreCase = true) && !it.isNetworkConnectionRequired
+                it.locale.language.equals("es", ignoreCase = true)
             }.orEmpty()
 
             val chosenVoice: Voice? = if (isFemale) {
                 spanishVoices.firstOrNull {
                     val n = it.name.lowercase(Locale.US)
-                    n.contains("female") || n.contains("sfb") || n.contains("ana") || n.contains("eea") || n.contains("f00")
-                }
+                    !it.isNetworkConnectionRequired && (
+                        n.contains("female") || n.contains("sfb") || n.contains("ana") ||
+                        n.contains("eea") || n.contains("f00") || n.contains("es-us-x-sfb")
+                    )
+                } ?: spanishVoices.firstOrNull { !it.isNetworkConnectionRequired }
             } else {
                 spanishVoices.firstOrNull {
                     val n = it.name.lowercase(Locale.US)
-                    n.contains("male") || n.contains("esc") || n.contains("eec") || n.contains("eed") || n.contains("m00")
+                    !it.isNetworkConnectionRequired && (
+                        n.contains("male") || n.contains("esc") || n.contains("eec") ||
+                        n.contains("eed") || n.contains("m00") || n.contains("es-us-x-esc") ||
+                        n.contains("es-es-x-eec") || n.contains("es-es-x-eed")
+                    )
                 }
             }
 
@@ -115,12 +122,13 @@ class TtsSpeaker(private val context: Context) {
             }
         } catch (_: Exception) {}
 
+        // Calibración marcada para diferenciar claramente Voz Mujer vs Voz Hombre
         if (isFemale) {
-            engine.setPitch(1.12f)
+            engine.setPitch(1.14f)
             engine.setSpeechRate(1.02f)
         } else {
-            engine.setPitch(0.75f)
-            engine.setSpeechRate(0.96f)
+            engine.setPitch(0.58f)
+            engine.setSpeechRate(0.95f)
         }
     }
 
@@ -174,7 +182,7 @@ class TtsSpeaker(private val context: Context) {
             ""
         }
 
-        return "$serviceName de $amountPhrase$cleanSender"
+        return "$serviceName recibido, $amountPhrase$cleanSender"
     }
 
     private fun requestFocus() {
