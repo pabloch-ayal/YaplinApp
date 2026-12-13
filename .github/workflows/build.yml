@@ -41,5 +41,5 @@ jobs:
       - name: Subir APK Release generado
         uses: actions/upload-artifact@v4
         with:
-          name: Yaplin-App-v2.2-Release
+          name: Yaplin-App-v2.3-Release
           path: app/build/outputs/apk/release/app-release.apk

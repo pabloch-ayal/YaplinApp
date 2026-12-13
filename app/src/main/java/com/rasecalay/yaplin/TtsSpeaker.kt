@@ -54,7 +54,7 @@ class TtsSpeaker(private val context: Context) {
                             abandonFocus()
                         }
                     })
-                    applyGenderVoice()
+                    applyVoiceSettings()
                     isReady = true
                     pendingMessage?.let {
                         val msg = it
@@ -89,47 +89,29 @@ class TtsSpeaker(private val context: Context) {
         return null
     }
 
-    private fun applyGenderVoice() {
+    private fun applyVoiceSettings() {
         val engine = tts ?: return
-        val isFemale = AudioAmountBuilder.getVoiceGender(context) == "f"
+        val isFast = AudioAmountBuilder.getSpeechSpeed(context) == "fast"
 
         try {
             val spanishVoices = engine.voices?.filter {
-                it.locale.language.equals("es", ignoreCase = true)
+                it.locale.language.equals("es", ignoreCase = true) && !it.isNetworkConnectionRequired
             }.orEmpty()
 
-            val chosenVoice: Voice? = if (isFemale) {
-                spanishVoices.firstOrNull {
-                    val n = it.name.lowercase(Locale.US)
-                    !it.isNetworkConnectionRequired && (
-                        n.contains("female") || n.contains("sfb") || n.contains("ana") ||
-                        n.contains("eea") || n.contains("f00") || n.contains("es-us-x-sfb")
-                    )
-                } ?: spanishVoices.firstOrNull { !it.isNetworkConnectionRequired }
-            } else {
-                spanishVoices.firstOrNull {
-                    val n = it.name.lowercase(Locale.US)
-                    !it.isNetworkConnectionRequired && (
-                        n.contains("male") || n.contains("esc") || n.contains("eec") ||
-                        n.contains("eed") || n.contains("m00") || n.contains("es-us-x-esc") ||
-                        n.contains("es-es-x-eec") || n.contains("es-es-x-eed")
-                    )
-                }
-            }
+            val chosenVoice: Voice? = spanishVoices.firstOrNull {
+                val n = it.name.lowercase(Locale.US)
+                n.contains("female") || n.contains("sfb") || n.contains("ana") ||
+                n.contains("eea") || n.contains("f00") || n.contains("es-us-x-sfb")
+            } ?: spanishVoices.firstOrNull()
 
             if (chosenVoice != null) {
                 engine.voice = chosenVoice
             }
         } catch (_: Exception) {}
 
-        // Calibración marcada para diferenciar claramente Voz Mujer vs Voz Hombre
-        if (isFemale) {
-            engine.setPitch(1.14f)
-            engine.setSpeechRate(1.02f)
-        } else {
-            engine.setPitch(0.58f)
-            engine.setSpeechRate(0.95f)
-        }
+        // Tono natural y claro; solo ajusta la velocidad de lectura
+        engine.setPitch(1.04f)
+        engine.setSpeechRate(if (isFast) 1.28f else 1.0f)
     }
 
     fun announcePayment(amount: Double, serviceName: String, senderName: String) {
@@ -144,7 +126,7 @@ class TtsSpeaker(private val context: Context) {
             return
         }
         requestFocus()
-        applyGenderVoice()
+        applyVoiceSettings()
 
         val params = Bundle().apply {
             putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM)
@@ -217,15 +199,6 @@ class TtsSpeaker(private val context: Context) {
                 @Suppress("DEPRECATION")
                 audioManager.abandonAudioFocus(null)
             }
-        } catch (_: Exception) {}
-    }
-
-    fun openInstallTtsData() {
-        try {
-            val intent = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
         } catch (_: Exception) {}
     }
 

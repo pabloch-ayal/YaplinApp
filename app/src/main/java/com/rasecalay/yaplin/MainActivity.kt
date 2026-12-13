@@ -265,7 +265,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val tvSubtitle = TextView(this).apply {
-            text = "Asistente de Cobros en Tiempo Real (Voz Nativa)"
+            text = "Asistente de Cobros en Tiempo Real"
             textSize = 13f
             setTextColor(Color.parseColor("#5F6368"))
             gravity = Gravity.CENTER
@@ -390,7 +390,7 @@ class MainActivity : AppCompatActivity() {
         cardLast.addView(tvLastDetail)
         root.addView(cardLast, wrapCardParams())
 
-        // Tarjeta 3: Total Acumulado Hoy + Historial (con altura flexible para que el botón no se corte)
+        // Tarjeta 3: Total Acumulado Hoy + Historial
         val cardTotal = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
@@ -439,56 +439,56 @@ class MainActivity : AppCompatActivity() {
         cardTotal.addView(btnHistory, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(cardTotal, wrapCardParams())
 
-        // Selector de Voz (Mujer / Hombre)
-        val voiceRow = LinearLayout(this).apply {
+        // Selector de Velocidad de Voz (Normal / Rápida)
+        val speedRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
 
-        val btnVoiceFemale = Button(this)
-        val btnVoiceMale = Button(this)
+        val btnSpeedNormal = Button(this)
+        val btnSpeedFast = Button(this)
 
-        fun refreshVoiceButtons() {
-            val isFemale = AudioAmountBuilder.getVoiceGender(this) == "f"
-            btnVoiceFemale.apply {
-                text = "👩 VOZ MUJER"
+        fun refreshSpeedButtons() {
+            val isFast = AudioAmountBuilder.getSpeechSpeed(this) == "fast"
+            btnSpeedNormal.apply {
+                text = "🐢 VOZ NORMAL"
                 textSize = 13f
                 setTypeface(null, Typeface.BOLD)
-                setTextColor(if (isFemale) Color.WHITE else Color.parseColor("#5E17EB"))
-                background = if (isFemale) createRoundedDrawable("#5E17EB", 10) else createCardDrawable("#FFFFFF", "#5E17EB", 10)
+                setTextColor(if (!isFast) Color.WHITE else Color.parseColor("#5E17EB"))
+                background = if (!isFast) createRoundedDrawable("#5E17EB", 10) else createCardDrawable("#FFFFFF", "#5E17EB", 10)
                 setPadding(dp(10), dp(12), dp(10), dp(12))
             }
-            btnVoiceMale.apply {
-                text = "👨 VOZ HOMBRE"
+            btnSpeedFast.apply {
+                text = "⚡ VOZ RÁPIDA"
                 textSize = 13f
                 setTypeface(null, Typeface.BOLD)
-                setTextColor(if (!isFemale) Color.WHITE else Color.parseColor("#5E17EB"))
-                background = if (!isFemale) createRoundedDrawable("#5E17EB", 10) else createCardDrawable("#FFFFFF", "#5E17EB", 10)
+                setTextColor(if (isFast) Color.WHITE else Color.parseColor("#5E17EB"))
+                background = if (isFast) createRoundedDrawable("#5E17EB", 10) else createCardDrawable("#FFFFFF", "#5E17EB", 10)
                 setPadding(dp(10), dp(12), dp(10), dp(12))
             }
         }
 
-        btnVoiceFemale.setOnClickListener {
-            AudioAmountBuilder.setVoiceGender(this, "f")
-            refreshVoiceButtons()
+        btnSpeedNormal.setOnClickListener {
+            AudioAmountBuilder.setSpeechSpeed(this, "normal")
+            refreshSpeedButtons()
             playTestSequence()
         }
 
-        btnVoiceMale.setOnClickListener {
-            AudioAmountBuilder.setVoiceGender(this, "m")
-            refreshVoiceButtons()
+        btnSpeedFast.setOnClickListener {
+            AudioAmountBuilder.setSpeechSpeed(this, "fast")
+            refreshSpeedButtons()
             playTestSequence()
         }
 
-        refreshVoiceButtons()
+        refreshSpeedButtons()
 
-        voiceRow.addView(btnVoiceFemale, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+        speedRow.addView(btnSpeedNormal, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginEnd = dp(6)
         })
-        voiceRow.addView(btnVoiceMale, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+        speedRow.addView(btnSpeedFast, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginStart = dp(6)
         })
-        root.addView(voiceRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        root.addView(speedRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(10)
         })
 
@@ -525,7 +525,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         val tvFooter = TextView(this).apply {
-            text = "Creado por: rasec-alay • v2.2 Universal"
+            text = "Creado por: rasec-alay • v2.3 Universal"
             textSize = 11f
             setTextColor(Color.parseColor("#80868B"))
             gravity = Gravity.CENTER
