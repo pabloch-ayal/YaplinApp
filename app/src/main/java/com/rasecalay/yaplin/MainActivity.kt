@@ -1,17 +1,16 @@
 package com.rasecalay.yaplin
 
+import android.Manifest
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.res.AssetFileDescriptor
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.media.AudioAttributes
-import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -21,6 +20,7 @@ import android.service.notification.NotificationListenerService
 import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -29,12 +29,17 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import java.net.URLEncoder
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var cardSetupWizard: LinearLayout
+    private lateinit var btnStepBattery: Button
+    private lateinit var btnStepListener: Button
     private lateinit var tvStatusBadge: TextView
     private lateinit var tvStatusDesc: TextView
     private lateinit var tvLastAmount: TextView
@@ -43,10 +48,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvDailyCount: TextView
     private lateinit var btnPermissions: Button
 
-    private var testCurrentMp: MediaPlayer? = null
-    private var testNextMp: MediaPlayer? = null
-    private var testPlaylist: List<Int> = emptyList()
-    private var testIndex = 0
+    private var ttsSpeaker: TtsSpeaker? = null
     private var titleTapCount = 0
 
     private val paymentReceiver = object : BroadcastReceiver() {
@@ -60,7 +62,6 @@ class MainActivity : AppCompatActivity() {
                 tvLastAmount.text = "S/ $amount"
                 tvLastDetail.text = "$service • $sender ($time)"
                 refreshDailySummary()
-        WatchdogReceiver.scheduleWatchdog(this)
             }
         }
     }
@@ -73,10 +74,20 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        ttsSpeaker = TtsSpeaker(this)
+        requestPostNotificationIfNeeded()
         buildMainDashboard()
 
         if (!LicenseManager.isPermanentlyActivated(this) && LicenseManager.getRemainingTrialDays(this) == 1) {
             showLastDayTrialDialog()
+        }
+    }
+
+    private fun requestPostNotificationIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
+            }
         }
     }
 
@@ -254,15 +265,69 @@ class MainActivity : AppCompatActivity() {
         }
 
         val tvSubtitle = TextView(this).apply {
-            text = "Asistente de Cobros en Tiempo Real (Yape y Plin)"
+            text = "Asistente de Cobros en Tiempo Real (Voz Nativa)"
             textSize = 13f
             setTextColor(Color.parseColor("#5F6368"))
             gravity = Gravity.CENTER
-            setPadding(0, dp(2), 0, dp(16))
+            setPadding(0, dp(2), 0, dp(14))
         }
 
         root.addView(tvTitle)
         root.addView(tvSubtitle)
+
+        // Asistente Rápido de Permisos (solo visible si falta alguno)
+        cardSetupWizard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = createCardDrawable("#FFF8E1", "#FFB300", 14)
+            visibility = View.GONE
+        }
+
+        val tvWizardTitle = TextView(this).apply {
+            text = "⚡ ACTIVACIÓN RÁPIDA EN 2 TOQUES"
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#B26A00"))
+            setPadding(0, 0, 0, dp(8))
+        }
+
+        btnStepBattery = Button(this).apply {
+            text = "1. PERMITIR SEGUNDO PLANO (TOCAR AQUÍ)"
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = createRoundedDrawable("#E65100", 8)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setOnClickListener {
+                requestIgnoreBatteryDirectPopup()
+            }
+        }
+
+        btnStepListener = Button(this).apply {
+            text = "2. ACTIVAR LECTURA DE YAPE / PLIN"
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = createRoundedDrawable("#D93025", 8)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                } catch (_: Exception) {
+                    startActivity(Intent(Settings.ACTION_SETTINGS))
+                }
+            }
+        }
+
+        cardSetupWizard.addView(tvWizardTitle)
+        cardSetupWizard.addView(btnStepBattery, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(8)
+        })
+        cardSetupWizard.addView(btnStepListener, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        root.addView(cardSetupWizard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(12)
+        })
 
         // Tarjeta 1: Estado del Servicio
         val cardStatus = LinearLayout(this).apply {
@@ -358,7 +423,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val btnHistory = Button(this).apply {
-            text = "📊 VER DETALLE E HISTORIAL"
+            text = "📊 VER DETALLE E HISTORIAL (7 DÍAS)"
             textSize = 12f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#5E17EB"))
@@ -430,7 +495,7 @@ class MainActivity : AppCompatActivity() {
 
         // Botón Prueba de Audio
         val btnTestAudio = Button(this).apply {
-            text = "▶ PROBAR AUDIO DE PRUEBA"
+            text = "▶ PROBAR VOZ DE COBRO"
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
@@ -441,22 +506,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
         root.addView(btnTestAudio, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(10)
-        })
-
-        // Botón Evitar que Yape se duerma
-        val btnWakeYape = Button(this).apply {
-            text = "⚡ EVITAR QUE YAPE SE DUERMA"
-            textSize = 12f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#5E17EB"))
-            background = createCardDrawable("#FFFFFF", "#5E17EB", 10)
-            setPadding(dp(12), dp(11), dp(12), dp(11))
-            setOnClickListener {
-                openYapeBatterySettings()
-            }
-        }
-        root.addView(btnWakeYape, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(10)
         })
 
@@ -477,7 +526,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         val tvFooter = TextView(this).apply {
-            text = "Creado por: rasec-alay • v1.6"
+            text = "Creado por: rasec-alay • v2.1 Universal"
             textSize = 11f
             setTextColor(Color.parseColor("#80868B"))
             gravity = Gravity.CENTER
@@ -486,6 +535,19 @@ class MainActivity : AppCompatActivity() {
 
         scroll.addView(root)
         setContentView(scroll)
+    }
+
+    private fun requestIgnoreBatteryDirectPopup() {
+        try {
+            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:$packageName")
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } catch (_: Exception) {}
+        }
     }
 
     private fun showHistoryDialog() {
@@ -518,25 +580,6 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun openYapeBatterySettings() {
-        val yapePkg = "com.bcp.innovacxion.yapeapp"
-        AlertDialog.Builder(this)
-            .setTitle("Evitar que Yape se duerma")
-            .setMessage("Se abrirá la configuración de Yape:\n\n1. Entra a 'Ahorro de batería' y elige 'Sin restricciones'.\n2. Activa 'Inicio automático' si está disponible.\n\nEsto evita que el celular congele las notificaciones de Yape.")
-            .setPositiveButton("Ir a ajustes de Yape") { _, _ ->
-                try {
-                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                        data = Uri.parse("package:$yapePkg")
-                    }
-                    startActivity(intent)
-                } catch (_: Exception) {
-                    Toast.makeText(this, "No se encontró Yape instalado en este teléfono", Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNegativeButton("Cancelar", null)
-            .show()
-    }
-
     private fun showDiagnosticDialog() {
         val isListenerEnabled = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         val debugPrefs = getSharedPreferences("yaplin_debug", Context.MODE_PRIVATE)
@@ -546,6 +589,7 @@ class MainActivity : AppCompatActivity() {
 
         val report = """
 • Escucha de notificaciones: ${if (isListenerEnabled) "CONECTADO" else "DESCONECTADO"}
+• Motor de voz: Nativo Android (TTS Universal)
 • Estado de licencia: $statusLic
 
 Última notificación capturada:
@@ -602,6 +646,20 @@ $lastEvent
             pm.isIgnoringBatteryOptimizations(packageName)
         } else true
 
+        if (!isNotificationEnabled || !isBatteryIgnored) {
+            cardSetupWizard.visibility = View.VISIBLE
+            btnStepBattery.apply {
+                text = if (isBatteryIgnored) "✅ 1. SEGUNDO PLANO PERMITIDO" else "1. PERMITIR SEGUNDO PLANO (TOCAR AQUÍ)"
+                background = createRoundedDrawable(if (isBatteryIgnored) "#137333" else "#E65100", 8)
+            }
+            btnStepListener.apply {
+                text = if (isNotificationEnabled) "✅ 2. LECTURA DE PAGOS ACTIVA" else "2. ACTIVAR LECTURA DE YAPE / PLIN"
+                background = createRoundedDrawable(if (isNotificationEnabled) "#137333" else "#D93025", 8)
+            }
+        } else {
+            cardSetupWizard.visibility = View.GONE
+        }
+
         if (isNotificationEnabled) {
             tvStatusBadge.text = "● ESTADO: ACTIVO"
             tvStatusBadge.setTextColor(Color.parseColor("#137333"))
@@ -618,7 +676,7 @@ $lastEvent
             tvStatusBadge.text = "● PERMISO REQUERIDO"
             tvStatusBadge.setTextColor(Color.parseColor("#C5221F"))
             tvStatusBadge.background = createRoundedDrawable("#FCE8E6", 8)
-            tvStatusDesc.text = "Activa el acceso a notificaciones para empezar"
+            tvStatusDesc.text = "Completa los 2 pasos de arriba para empezar"
         }
 
         if (!isNotificationEnabled || !isBatteryIgnored) {
@@ -633,7 +691,9 @@ $lastEvent
     private fun openPermissionSettings() {
         val opciones = arrayOf(
             "🔔 Acceso a Notificaciones (Activar / Reiniciar)",
-            "🔋 Batería y Segundo Plano (Sin restricciones)"
+            "🔋 Permitir Segundo Plano (Pop-up directo)",
+            "🚀 Inicio Automático (Xiaomi / Samsung / Huawei)",
+            "⚙️ Detalles de la App en el Sistema"
         )
         AlertDialog.Builder(this)
             .setTitle("Configuración Rápida de Yaplin")
@@ -646,15 +706,15 @@ $lastEvent
                             startActivity(Intent(Settings.ACTION_SETTINGS))
                         }
                     }
-                    1 -> {
+                    1 -> requestIgnoreBatteryDirectPopup()
+                    2 -> openManufacturerAutoStart()
+                    3 -> {
                         try {
                             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                                 data = Uri.fromParts("package", packageName, null)
                             }
                             startActivity(intent)
-                        } catch (_: Exception) {
-                            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                        }
+                        } catch (_: Exception) {}
                     }
                 }
             }
@@ -662,8 +722,30 @@ $lastEvent
             .show()
     }
 
-    private fun refreshDailySummary()
-        WatchdogReceiver.scheduleWatchdog(this) {
+    private fun openManufacturerAutoStart() {
+        val intents = listOf(
+            Intent().setComponent(ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
+            Intent().setComponent(ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")),
+            Intent().setComponent(ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity")),
+            Intent().setComponent(ComponentName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity")),
+            Intent().setComponent(ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity")),
+            Intent().setComponent(ComponentName("com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity"))
+        )
+        for (intent in intents) {
+            try {
+                startActivity(intent)
+                return
+            } catch (_: Exception) {}
+        }
+        try {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", packageName, null)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {}
+    }
+
+    private fun refreshDailySummary() {
         val todayRecords = PaymentHistoryManager.getTodayRecords(this)
         val total = PaymentHistoryManager.getTodayTotal(this)
         val count = todayRecords.size
@@ -679,73 +761,7 @@ $lastEvent
     }
 
     private fun playTestSequence() {
-        stopTestAudio()
-        testPlaylist = AudioAmountBuilder.buildAudioPlaylist(this, 12.50, true)
-        if (testPlaylist.isEmpty()) return
-
-        testIndex = 0
-        testCurrentMp = createTestMp(testPlaylist[testIndex++]) ?: return
-        prepareNextTestMp()
-
-        testCurrentMp?.setOnCompletionListener {
-            it.release()
-            advanceTestChain()
-        }
-        testCurrentMp?.start()
-    }
-
-    private fun prepareNextTestMp() {
-        if (testIndex < testPlaylist.size) {
-            testNextMp = createTestMp(testPlaylist[testIndex++])
-            try {
-                if (testNextMp != null && testCurrentMp != null) {
-                    testCurrentMp?.setNextMediaPlayer(testNextMp)
-                }
-            } catch (_: Exception) {}
-        } else {
-            testNextMp = null
-        }
-    }
-
-    private fun advanceTestChain() {
-        testCurrentMp = testNextMp
-        testNextMp = null
-        if (testCurrentMp != null) {
-            prepareNextTestMp()
-            testCurrentMp?.setOnCompletionListener {
-                it.release()
-                advanceTestChain()
-            }
-        } else {
-            stopTestAudio()
-        }
-    }
-
-    private fun createTestMp(resId: Int): MediaPlayer? {
-        return try {
-            val afd: AssetFileDescriptor = resources.openRawResourceFd(resId)
-            val mp = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .build()
-                )
-                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-                prepare()
-            }
-            afd.close()
-            mp
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun stopTestAudio() {
-        try { testCurrentMp?.stop(); testCurrentMp?.release() } catch (_: Exception) {}
-        try { testNextMp?.stop(); testNextMp?.release() } catch (_: Exception) {}
-        testCurrentMp = null
-        testNextMp = null
+        ttsSpeaker?.announcePayment(12.50, "Yape", "Cliente de Prueba")
     }
 
     private fun balancedCardParams(weightVal: Float): LinearLayout.LayoutParams {
@@ -776,7 +792,7 @@ $lastEvent
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
-        stopTestAudio()
+        ttsSpeaker?.shutdown()
         super.onDestroy()
     }
 }

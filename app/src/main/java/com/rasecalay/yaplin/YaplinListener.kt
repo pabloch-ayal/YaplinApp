@@ -6,9 +6,7 @@ import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.res.AssetFileDescriptor
-import android.media.AudioAttributes
-import android.media.MediaPlayer
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -24,11 +22,7 @@ import java.util.regex.Pattern
 
 class YaplinListener : NotificationListenerService() {
 
-    private var currentMp: MediaPlayer? = null
-    private var nextMp: MediaPlayer? = null
-    private var currentPlaylist: List<Int> = emptyList()
-    private var nextIndex = 0
-
+    private var ttsSpeaker: TtsSpeaker? = null
     private var lastAnnouncementKey = ""
     private var lastAnnouncementTime = 0L
 
@@ -44,12 +38,13 @@ class YaplinListener : NotificationListenerService() {
 
     override fun onCreate() {
         super.onCreate()
+        ttsSpeaker = TtsSpeaker(this)
         startPersistentForeground()
     }
 
     override fun onListenerConnected() {
-        WatchdogReceiver.scheduleWatchdog(this)
         super.onListenerConnected()
+        WatchdogReceiver.scheduleWatchdog(this)
         startPersistentForeground()
     }
 
@@ -98,7 +93,19 @@ class YaplinListener : NotificationListenerService() {
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .build()
 
-        startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error en startForeground: ${e.message}")
+        }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -117,7 +124,6 @@ class YaplinListener : NotificationListenerService() {
 
         saveDebugLog(pkg, fullText)
 
-        // Evitar bloquear mensajes válidos que incluyan "cód. de seguridad" o "código de seguridad"
         val ignoreKeywords = listOf(
             "enviaste", "yapeaste", "pagaste", "realizaste",
             "verificación", "otp", "clave digital",
@@ -125,7 +131,6 @@ class YaplinListener : NotificationListenerService() {
         )
         if (ignoreKeywords.any { lowerText.contains(it) }) return
 
-        // Si es un resumen de grupo sin monto individual claro, dejar que la notificación hija lo procese
         val isGroupSummary = (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
 
         val pattern = Pattern.compile("(?i)(?:S\\/?\\.?|soles)\\s*(\\d+(?:[.,]\\d{1,2})?)")
@@ -138,7 +143,6 @@ class YaplinListener : NotificationListenerService() {
             if (amountValue > 0.0) {
                 val currentKey = "$pkg-$amountValue"
                 val now = System.currentTimeMillis()
-                // Evita duplicados entre la notificación individual y su resumen de grupo en menos de 4 segundos
                 if (currentKey == lastAnnouncementKey && (now - lastAnnouncementTime) < 4000) {
                     return
                 }
@@ -168,7 +172,7 @@ class YaplinListener : NotificationListenerService() {
                 PaymentHistoryManager.addPayment(this, senderName, amountValue, serviceName, currentTime)
 
                 vibrateAlert()
-                playChainPlaylist(AudioAmountBuilder.buildAudioPlaylist(this, amountValue, !isPlinPayment))
+                ttsSpeaker?.announcePayment(amountValue, serviceName, senderName)
 
                 val broadcastIntent = Intent("com.rasecalay.yaplin.NUEVO_PAGO").apply {
                     setPackage(packageName)
@@ -217,95 +221,6 @@ class YaplinListener : NotificationListenerService() {
         } catch (_: Exception) {}
     }
 
-    private fun playChainPlaylist(playlist: List<Int>) {
-        stopPlayback()
-        if (playlist.isEmpty()) return
-
-        currentPlaylist = playlist
-        nextIndex = 0
-
-        currentMp = createPlayerForResource(currentPlaylist[nextIndex++])
-        if (currentMp == null) {
-            stopPlayback()
-            return
-        }
-
-        prepareNextInChain()
-
-        currentMp?.setOnCompletionListener {
-            it.release()
-            advanceChain()
-        }
-
-        currentMp?.start()
-    }
-
-    private fun prepareNextInChain() {
-        if (nextIndex < currentPlaylist.size) {
-            nextMp = createPlayerForResource(currentPlaylist[nextIndex++])
-            try {
-                if (nextMp != null && currentMp != null) {
-                    currentMp?.setNextMediaPlayer(nextMp)
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Error en setNextMediaPlayer: ${e.message}")
-            }
-        } else {
-            nextMp = null
-        }
-    }
-
-    private fun advanceChain() {
-        currentMp = nextMp
-        nextMp = null
-
-        if (currentMp != null) {
-            prepareNextInChain()
-            currentMp?.setOnCompletionListener {
-                it.release()
-                advanceChain()
-            }
-        } else {
-            stopPlayback()
-        }
-    }
-
-    private fun createPlayerForResource(resId: Int): MediaPlayer? {
-        return try {
-            val afd: AssetFileDescriptor = resources.openRawResourceFd(resId)
-            val mp = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .build()
-                )
-                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-                prepare()
-            }
-            afd.close()
-            mp
-        } catch (e: Exception) {
-            Log.e(TAG, "No se pudo preparar el recurso $resId: ${e.message}")
-            null
-        }
-    }
-
-    private fun stopPlayback() {
-        try {
-            currentMp?.stop()
-            currentMp?.release()
-        } catch (_: Exception) {}
-        try {
-            nextMp?.stop()
-            nextMp?.release()
-        } catch (_: Exception) {}
-        currentMp = null
-        nextMp = null
-        currentPlaylist = emptyList()
-        nextIndex = 0
-    }
-
     private fun vibrateAlert() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -322,7 +237,7 @@ class YaplinListener : NotificationListenerService() {
     }
 
     override fun onDestroy() {
-        stopPlayback()
+        ttsSpeaker?.shutdown()
         super.onDestroy()
     }
 }
